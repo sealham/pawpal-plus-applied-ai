@@ -326,3 +326,38 @@ def test_filter_by_pet_returns_only_that_pet_tasks():
 
     assert filtered == [dog_task]
     assert all(task.pet.name == "Bella" for task in filtered)
+
+
+def test_detect_overlaps_identical_start_times():
+    first = Task("Walk", "Walk the dog", "08:00", 30, "High", "Daily")
+    second = Task("Feed", "Feed the dog", "08:00", 20, "High", "Daily")
+
+    assert Scheduler().detect_overlaps([first, second]) == [(first, second)]
+
+
+def test_detect_overlaps_partial_overlap():
+    first = Task("Walk", "Walk the dog", "08:00", 60, "High", "Daily")
+    second = Task("Feed", "Feed the dog", "08:30", 30, "High", "Daily")
+
+    assert Scheduler().detect_overlaps([first, second]) == [(first, second)]
+
+
+def test_detect_overlaps_contained_task():
+    outer = Task("Appointment", "Vet appointment", "08:00", 60, "High", "Once")
+    contained = Task("Check", "Quick check", "08:20", 20, "Medium", "Once")
+
+    assert Scheduler().detect_overlaps([outer, contained]) == [(outer, contained)]
+
+
+def test_detect_overlaps_adjacent_tasks_do_not_overlap():
+    first = Task("Walk", "Walk the dog", "08:00", 30, "High", "Daily")
+    second = Task("Feed", "Feed the dog", "08:30", 20, "High", "Daily")
+
+    assert Scheduler().detect_overlaps([first, second]) == []
+
+
+def test_detect_overlaps_returns_no_pairs_when_tasks_do_not_conflict():
+    morning = Task("Walk", "Walk the dog", "08:00", 30, "High", "Daily")
+    afternoon = Task("Dinner", "Feed the dog", "17:00", 20, "High", "Daily")
+
+    assert Scheduler().detect_overlaps([morning, afternoon]) == []

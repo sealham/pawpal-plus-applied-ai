@@ -233,6 +233,39 @@ class Scheduler:
 
         return "Warning: " + " ".join(warnings)
 
+    def detect_overlaps(self, tasks):
+        """Return pairs of tasks whose scheduled time ranges overlap."""
+        if tasks is None:
+            raise TypeError("tasks cannot be None")
+        if not isinstance(tasks, list):
+            raise TypeError("tasks must be a list of Task objects")
+
+        ranges = []
+        for task in tasks:
+            if not isinstance(task, Task):
+                raise TypeError("all tasks must be Task instances")
+            if not isinstance(task.time, str):
+                raise TypeError("task time must be a string")
+            if not isinstance(task.duration, (int, float)):
+                raise TypeError("task duration must be a number")
+            if task.duration < 0:
+                raise ValueError("task duration cannot be negative")
+
+            start = self._time_to_minutes(task.time)
+            ranges.append((start, start + task.duration))
+
+        overlaps = []
+        for first_index in range(len(ranges)):
+            first_start, first_end = ranges[first_index]
+            for second_index in range(first_index + 1, len(ranges)):
+                second_start, second_end = ranges[second_index]
+
+                if first_start < first_end and second_start < second_end:
+                    if max(first_start, second_start) < min(first_end, second_end):
+                        overlaps.append((tasks[first_index], tasks[second_index]))
+
+        return overlaps
+
     def explain_plan(self, tasks):
         """Explain the scheduling decisions for the selected tasks."""
         pass
