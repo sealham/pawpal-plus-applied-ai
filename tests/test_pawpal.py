@@ -406,3 +406,63 @@ def test_find_tasks_outside_availability_does_not_modify_tasks():
     Scheduler().find_tasks_outside_availability([task], "09:00", "17:00")
 
     assert (task.time, task.duration) == original_values
+
+
+def test_generate_daily_plan_includes_priority_ranks_without_reordering_by_priority():
+    low = Task("Evening walk", "Walk the dog", "15:00", 30, "Low", "Daily")
+    high = Task("Morning walk", "Walk the dog", "09:00", 30, "High", "Daily")
+    medium = Task("Midday walk", "Walk the dog", "12:00", 30, "Medium", "Daily")
+
+    plan = Scheduler().generate_daily_plan([low, high, medium], "08:00", "17:00")
+
+    assert [entry["task"] for entry in plan["scheduled_tasks"]] == [high, medium, low]
+    assert [entry["priority_rank"] for entry in plan["scheduled_tasks"]] == [3, 2, 1]
+
+
+def test_generate_daily_plan_keeps_tasks_in_chronological_order():
+    late = Task("Dinner", "Feed the dog", "16:00", 20, "Medium", "Daily")
+    early = Task("Breakfast", "Feed the dog", "08:00", 20, "Low", "Daily")
+
+    plan = Scheduler().generate_daily_plan([late, early], "07:00", "17:00")
+
+    assert [entry["time"] for entry in plan["scheduled_tasks"]] == ["08:00", "16:00"]
+
+
+def test_generate_daily_plan_reports_availability_warnings():
+    outside = Task("Early walk", "Walk the dog", "08:30", 30, "High", "Daily")
+
+    plan = Scheduler().generate_daily_plan([outside], "09:00", "17:00")
+
+    assert plan["availability_warnings"] == [
+        {
+            "task": outside,
+            "message": (
+                "Task 'Early walk' at 08:30 for 30 minutes falls outside "
+                "the availability window 09:00-17:00."
+            ),
+        }
+    ]
+
+
+def test_generate_daily_plan_reports_overlap_warnings():
+    walk = Task("Walk", "Walk the dog", "09:00", 45, "High", "Daily")
+    feed = Task("Feed", "Feed the dog", "09:30", 20, "Medium", "Daily")
+
+    plan = Scheduler().generate_daily_plan([walk, feed], "08:00", "17:00")
+
+    assert plan["overlap_warnings"] == [
+        {
+            "tasks": (walk, feed),
+            "message": "Tasks 'Walk' at 09:00 and 'Feed' at 09:30 overlap.",
+        }
+    ]
+
+
+def test_generate_daily_plan_preserves_original_task_times():
+    early = Task("Early walk", "Walk the dog", "08:30", 30, "High", "Daily")
+    late = Task("Late walk", "Walk the dog", "16:45", 30, "Low", "Daily")
+    original_times = [early.time, late.time]
+
+    Scheduler().generate_daily_plan([early, late], "09:00", "17:00")
+
+    assert [early.time, late.time] == original_times

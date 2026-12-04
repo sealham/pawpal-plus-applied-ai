@@ -95,9 +95,61 @@ class Owner:
 
 
 class Scheduler:
-    def generate_daily_plan(self, owner, available_time):
-        """Generate a daily plan for the owner within the available time."""
-        pass
+    def generate_daily_plan(self, tasks, available_start, available_end):
+        """Return a chronological plan with priority ranks and scheduling warnings."""
+        priority_ranks = {"low": 1, "medium": 2, "high": 3}
+
+        outside_tasks = self.find_tasks_outside_availability(
+            tasks, available_start, available_end
+        )
+        overlaps = self.detect_overlaps(tasks)
+        ordered_tasks = self.sort_tasks(tasks)
+
+        scheduled_tasks = []
+        for task in ordered_tasks:
+            if not isinstance(task.priority, str):
+                raise TypeError("task priority must be a string")
+            priority = task.priority.strip().lower()
+            if priority not in priority_ranks:
+                raise ValueError("task priority must be High, Medium, or Low")
+
+            scheduled_tasks.append(
+                {
+                    "task": task,
+                    "time": task.time,
+                    "duration": task.duration,
+                    "priority": task.priority,
+                    "priority_rank": priority_ranks[priority],
+                }
+            )
+
+        availability_warnings = [
+            {
+                "task": task,
+                "message": (
+                    f"Task '{task.title}' at {task.time} for {task.duration} minutes "
+                    f"falls outside the availability window "
+                    f"{available_start}-{available_end}."
+                ),
+            }
+            for task in outside_tasks
+        ]
+        overlap_warnings = [
+            {
+                "tasks": (first, second),
+                "message": (
+                    f"Tasks '{first.title}' at {first.time} and "
+                    f"'{second.title}' at {second.time} overlap."
+                ),
+            }
+            for first, second in overlaps
+        ]
+
+        return {
+            "scheduled_tasks": scheduled_tasks,
+            "availability_warnings": availability_warnings,
+            "overlap_warnings": overlap_warnings,
+        }
 
     def _time_to_minutes(self, time_value):
         """Convert an HH:MM time string into total minutes since midnight for reliable sorting and comparisons."""

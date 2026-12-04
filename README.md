@@ -61,12 +61,13 @@ The Streamlit app in `app.py` lets a user:
 The backend in `pawpal_system.py` currently includes working scheduler behaviors for:
 
 - chronological task sorting via `Scheduler.sort_tasks()`
+- fixed-window daily plans via `Scheduler.generate_daily_plan()`, preserving task times while reporting availability and overlap warnings and including priority ranks
 - filtering incomplete or completed tasks via `Scheduler.filter_by_status()`
 - filtering tasks by pet name via `Scheduler.filter_by_pet()`
 - conflict detection via `Scheduler.detect_conflicts()`
 - daily and weekly recurring tasks via `Task.mark_complete()`
 
-The `generate_daily_plan()` method is still a stub and is not described as implemented.
+The daily plan keeps tasks in chronological order and does not resolve scheduling conflicts automatically.
 
 ## Sample Output
 
@@ -110,10 +111,10 @@ py -m pytest -q
 Current result:
 
 ```text
-25 passed in 0.07s
+30 passed
 ```
 
-The current suite verifies chronological task sorting, completion-status filtering, pet-based filtering, daily and weekly recurring task completion, one-time task behavior, availability-window boundaries, same-pet and different-pet conflict detection, and the no-conflict case.
+The current suite verifies chronological task sorting, priority-ranked daily plans, availability and overlap warnings, task-time preservation, completion-status filtering, pet-based filtering, recurring task completion, and conflict detection.
 
 Confidence: ★★★★★ (5/5)
 
@@ -121,6 +122,7 @@ Confidence: ★★★★★ (5/5)
 
 | Feature | Method(s) | Notes |
 |---------|-----------|-------|
+| Daily plan | `Scheduler.generate_daily_plan()` | Returns tasks chronologically with priority ranks and separate availability and overlap warnings, without moving tasks. |
 | Task sorting | `Scheduler.sort_tasks()` | Orders tasks chronologically by converting `HH:MM` times to minutes since midnight. |
 | Filtering | `Scheduler.filter_by_status()`, `Scheduler.filter_by_pet()` | Filters tasks by completion state or by pet name using the existing owner/pet/task relationships. |
 | Availability window | `Scheduler.find_tasks_outside_availability()` | Identifies tasks whose start and duration place them outside a supplied `HH:MM` availability window; tasks are returned unchanged. |
@@ -136,4 +138,4 @@ Confidence: ★★★★★ (5/5)
 5. Review the incomplete-task table to focus on tasks that still need to be completed, and review any warning message if two tasks share the same time.
 6. Use the backend recurrence logic to mark a recurring task complete; daily or weekly tasks create the next occurrence automatically and attach it to the owning pet.
 
-This walkthrough reflects the implemented Streamlit UI and backend scheduling behaviors, while keeping the unimplemented `generate_daily_plan()` method clearly out of scope.
+This walkthrough reflects the implemented Streamlit UI and backend scheduling behaviors. The availability-aware `generate_daily_plan()` method is available to callers that supply a task list and an availability start/end time.
