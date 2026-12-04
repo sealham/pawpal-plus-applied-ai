@@ -46,6 +46,15 @@ pip install -r requirements.txt
 
 ## Features
 
+### Daily plan explanations
+
+`ai_explainer.py` provides `explain_daily_plan(plan)` for plans returned by
+`Scheduler.generate_daily_plan()`. It sends the plan facts to Gemini for a
+concise owner-facing explanation without changing scheduler behavior. Set the
+`GEMINI_API_KEY` environment variable before calling it. Missing credentials,
+Gemini API failures, and empty or invalid responses raise
+`DailyPlanExplanationError`.
+
 ### Streamlit UI
 
 The Streamlit app in `app.py` lets a user:
