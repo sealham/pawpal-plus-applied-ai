@@ -163,6 +163,34 @@ class Scheduler:
 
         return valid_tasks
 
+    def find_tasks_outside_availability(self, tasks, available_start, available_end):
+        """Return tasks that do not fit entirely within the available time window."""
+        if tasks is None:
+            raise TypeError("tasks cannot be None")
+        if not isinstance(tasks, list):
+            raise TypeError("tasks must be a list of Task objects")
+
+        start_minutes = self._time_to_minutes(available_start)
+        end_minutes = self._time_to_minutes(available_end)
+        if end_minutes <= start_minutes:
+            raise ValueError("available_end must be later than available_start")
+
+        outside_tasks = []
+        for task in tasks:
+            if not isinstance(task, Task):
+                raise TypeError("all tasks must be Task instances")
+            if not isinstance(task.duration, (int, float)):
+                raise TypeError("task duration must be a number")
+            if task.duration < 0:
+                raise ValueError("task duration cannot be negative")
+
+            task_start = self._time_to_minutes(task.time)
+            task_end = task_start + task.duration
+            if task_start < start_minutes or task_end > end_minutes:
+                outside_tasks.append(task)
+
+        return outside_tasks
+
     def filter_by_status(self, tasks, completed):
         """Return only the tasks whose completed flag matches the supplied boolean value."""
         if tasks is None:

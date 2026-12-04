@@ -107,13 +107,13 @@ Pet task count: 5
 py -m pytest -q
 ```
 
-Result:
+Current result:
 
 ```text
-14 passed in 0.05s
+25 passed in 0.07s
 ```
 
-The current suite verifies chronological task sorting, completion-status filtering, pet-based filtering, daily and weekly recurring task completion, one-time task behavior, same-pet and different-pet conflict detection, and the no-conflict case.
+The current suite verifies chronological task sorting, completion-status filtering, pet-based filtering, daily and weekly recurring task completion, one-time task behavior, availability-window boundaries, same-pet and different-pet conflict detection, and the no-conflict case.
 
 Confidence: ★★★★★ (5/5)
 
@@ -123,6 +123,7 @@ Confidence: ★★★★★ (5/5)
 |---------|-----------|-------|
 | Task sorting | `Scheduler.sort_tasks()` | Orders tasks chronologically by converting `HH:MM` times to minutes since midnight. |
 | Filtering | `Scheduler.filter_by_status()`, `Scheduler.filter_by_pet()` | Filters tasks by completion state or by pet name using the existing owner/pet/task relationships. |
+| Availability window | `Scheduler.find_tasks_outside_availability()` | Identifies tasks whose start and duration place them outside a supplied `HH:MM` availability window; tasks are returned unchanged. |
 | Conflict handling | `Scheduler.detect_conflicts()` | Detects tasks that share the same start time and returns a warning message with the affected pet names and task titles. |
 | Recurring tasks | `Task.mark_complete()` | Creates the next `Daily` or `Weekly` task when a recurring task is completed and adds it to the owning pet's task list. |
 

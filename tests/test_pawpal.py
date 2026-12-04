@@ -361,3 +361,48 @@ def test_detect_overlaps_returns_no_pairs_when_tasks_do_not_conflict():
     afternoon = Task("Dinner", "Feed the dog", "17:00", 20, "High", "Daily")
 
     assert Scheduler().detect_overlaps([morning, afternoon]) == []
+
+
+def test_find_tasks_outside_availability_accepts_tasks_fully_inside_window():
+    task = Task("Walk", "Walk the dog", "09:00", 30, "High", "Daily")
+
+    assert Scheduler().find_tasks_outside_availability([task], "09:00", "17:00") == []
+
+
+def test_find_tasks_outside_availability_finds_task_starting_before_window():
+    task = Task("Walk", "Walk the dog", "08:30", 30, "High", "Daily")
+
+    assert Scheduler().find_tasks_outside_availability([task], "09:00", "17:00") == [task]
+
+
+def test_find_tasks_outside_availability_finds_task_ending_after_window():
+    task = Task("Walk", "Walk the dog", "16:45", 30, "High", "Daily")
+
+    assert Scheduler().find_tasks_outside_availability([task], "09:00", "17:00") == [task]
+
+
+def test_find_tasks_outside_availability_finds_tasks_completely_outside_window():
+    before = Task("Breakfast", "Feed the dog", "07:00", 30, "High", "Daily")
+    after = Task("Dinner", "Feed the dog", "18:00", 30, "High", "Daily")
+
+    assert Scheduler().find_tasks_outside_availability(
+        [before, after], "09:00", "17:00"
+    ) == [before, after]
+
+
+def test_find_tasks_outside_availability_includes_tasks_overlapping_window_boundaries():
+    starts_before = Task("Early walk", "Walk the dog", "08:45", 30, "High", "Daily")
+    ends_after = Task("Late walk", "Walk the dog", "16:45", 30, "High", "Daily")
+
+    assert Scheduler().find_tasks_outside_availability(
+        [starts_before, ends_after], "09:00", "17:00"
+    ) == [starts_before, ends_after]
+
+
+def test_find_tasks_outside_availability_does_not_modify_tasks():
+    task = Task("Late walk", "Walk the dog", "16:45", 30, "High", "Daily")
+    original_values = (task.time, task.duration)
+
+    Scheduler().find_tasks_outside_availability([task], "09:00", "17:00")
+
+    assert (task.time, task.duration) == original_values
