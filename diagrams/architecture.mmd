@@ -1,0 +1,24 @@
+flowchart LR
+    owner["Pet owner input<br/>Pet, tasks, priorities, times, availability"]
+    app["Streamlit application<br/>Task entry and schedule view"]
+    scheduler["Python scheduling logic<br/>Owner, Pet, Task, Scheduler"]
+    plan["Priority-aware daily planning<br/>Chronological order and priority ranks<br/>Availability and overlap warnings"]
+    click["Explain plan button<br/>Explicit user click"]
+    gemini["Gemini AI explainer<br/>Explanation only"]
+    errors["Error handling<br/>Missing key, API errors, invalid response"]
+    final["Final explanation shown in Streamlit"]
+    review["Human review by pet owner"]
+    tests["Reliability testing<br/>Scheduler tests and mocked Gemini tests"]
+
+    owner --> app
+    app --> scheduler
+    scheduler --> plan
+    plan --> app
+    app --> click
+    click --> gemini
+    gemini -->|valid explanation| final
+    gemini -->|DailyPlanExplanationError| errors
+    errors --> app
+    final --> review
+    tests -. verifies .-> scheduler
+    tests -. verifies .-> errors

@@ -1,87 +1,79 @@
-# PawPal+ (Module 2 Project)
+# PawPal+ Daily Pet-Care Planner
 
-You are building **PawPal+**, a Streamlit app that helps a pet owner plan care tasks for their pet.
+## Original project: PawPal+ (Module 2 Project)
 
-## Scenario
+The original Module 2 project asked me to design a pet-care task planner for busy owners: capture basic owner and pet information, organize care tasks around details such as time and priority, and show a useful daily plan. Its purpose was to help owners stay consistent with walks, feeding, grooming, and similar routines, with an explanation of the plan when possible.
 
-A busy pet owner needs help staying consistent with pet care. They want an assistant that can:
+## Project summary
 
-- Track pet care tasks (walks, feeding, meds, enrichment, grooming, etc.)
-- Consider constraints (time available, priority, owner preferences)
-- Produce a daily plan and explain why it chose that plan
+PawPal+ is a Python and Streamlit prototype for entering tasks for the current pet, selecting an availability window, and generating a chronological daily plan. The scheduler records priority ranks and reports availability and overlap warnings, but does not choose, move, or reprioritize tasks. An optional Gemini feature explains the structured plan when the owner clicks its button; it does not write changes back to the schedule.
 
-Your job is to design the system first (UML), then implement the logic in Python, then connect it to the Streamlit UI.
+The UI currently supports one active pet at a time and keeps data in the Streamlit session. It does not provide task editing, deletion, or database persistence.
 
-## Original Project Objectives
+## Architecture overview
 
-The original assignment goals for this project were:
+The owner enters pet-care tasks and an availability window in the Streamlit application. Python scheduling code produces the plan; only after an explicit click does the app send that plan to Gemini for an explanation. The app displays a successful explanation or handles a `DailyPlanExplanationError`. The owner reviews the explanation alongside the original schedule.
 
-- Let a user enter basic owner + pet info
-- Allow a user to add or edit tasks (duration + priority at minimum)
-- Generate a fully constraint-based daily schedule/plan based on priorities and time availability
-- Display the plan clearly and explain the reasoning when possible
-- Include tests for the most important scheduling behaviors
+See the [Mermaid architecture source](./diagrams/architecture.mmd). The [existing UML diagrams](./diagrams/uml_final.mmd) describe the core classes.
 
-These are the intended project goals, not a claim that all task-editing or full plan-generation behaviors are currently implemented in the final codebase.
+## Setup and run
 
-## Getting started
-
-### Setup
+Use Python 3.10 or later.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
-### Suggested workflow
+Gemini explanations require a Google AI Studio API key. Set it in the environment; do not put a real key in source code or commit it:
 
-1. Read the scenario carefully and identify requirements and edge cases.
-2. Draft a UML diagram (classes, attributes, methods, relationships).
-3. Convert UML into Python class stubs (no logic yet).
-4. Implement scheduling logic in small increments.
-5. Add tests to verify key behaviors.
-6. Connect your logic to the Streamlit UI in `app.py`.
-7. Refine UML so it matches what you actually built.
+```bash
+export GEMINI_API_KEY="your-api-key"  # macOS/Linux
+# PowerShell:
+$env:GEMINI_API_KEY = "your-api-key"
+```
 
-## Features
+The scheduling UI works without a key. An explanation request without a configured key displays an error.
 
-### Daily plan explanations
+```bash
+python -m streamlit run app.py
+```
 
-`ai_explainer.py` provides `explain_daily_plan(plan)` for plans returned by
-`Scheduler.generate_daily_plan()`. It sends the plan facts to Gemini for a
-concise owner-facing explanation without changing scheduler behavior. Set the
-`GEMINI_API_KEY` environment variable before calling it. Missing credentials,
-Gemini API failures, and empty or invalid responses raise
-`DailyPlanExplanationError`. API failures include the HTTP status code and
-sanitized API error message. The integration uses `gemini-3.5-flash-lite`, the
-documented replacement for the deprecated `gemini-2.5-flash` model.
+To run the command-line demo and tests:
 
-### Streamlit UI
+```bash
+python main.py
+python -m pytest -q
+```
 
-The Streamlit app in `app.py` lets a user:
+## Sample interactions
 
-- create an owner and assign a current pet
-- enter a pet name and species
-- add tasks with a title, duration, priority, and scheduled time
-- view the current task list for the active pet
-- generate a daily plan for a selected availability window using the backend scheduler
-- request an on-demand Gemini explanation of the generated plan; Gemini does not change task details or scheduling decisions
+These are representative, deterministic scheduler outputs. The AI example is explicitly marked as a mocked test result, not a live Gemini response.
 
-### Backend scheduling logic
+1. **A task inside the availability window.** Enter a 09:00, 20-minute, High-priority morning walk and choose 09:00–17:00. The UI shows the task at 09:00. The structured result from `Scheduler.generate_daily_plan()` records `priority_rank: 3` and has no availability or overlap warnings.
 
-The backend in `pawpal_system.py` currently includes working scheduler behaviors for:
+2. **A task outside the availability window.** Enter evening grooming at 18:00 for 20 minutes and choose 09:00–17:00. The scheduler keeps the task at 18:00 and returns: `Task 'Evening grooming' at 18:00 for 20 minutes falls outside the availability window 09:00-17:00.` The current UI does not show availability warnings as a separate alert; the warning is part of the structured plan passed to Gemini if the owner requests an explanation.
 
-- chronological task sorting via `Scheduler.sort_tasks()`
-- fixed-window daily plans via `Scheduler.generate_daily_plan()`, preserving task times while reporting availability and overlap warnings and including priority ranks
-- filtering incomplete or completed tasks via `Scheduler.filter_by_status()`
-- filtering tasks by pet name via `Scheduler.filter_by_pet()`
-- conflict detection via `Scheduler.detect_conflicts()`
-- daily and weekly recurring tasks via `Task.mark_complete()`
+3. **An on-demand AI explanation.** Generate a plan, then click **Explain My Daily Plan with AI**. In the mocked `AppTest`, the display output is `The walk is high priority.` This is the fake response configured by the test. The test verifies that the app passes a scheduler-produced plan to the explainer only after the click; it is not evidence of a live plan explanation.
 
-The daily plan keeps tasks in chronological order and does not resolve scheduling conflicts automatically.
+## Design decisions and tradeoffs
 
-## Sample Output
+- `Scheduler.generate_daily_plan()` sorts by scheduled time and attaches a rank (Low = 1, Medium = 2, High = 3). Priority is reported, not used to reorder tasks or decide which tasks to omit.
+- The scheduler preserves the times supplied by the owner. It returns availability and interval-overlap warnings rather than resolving them.
+- The UI’s existing `detect_conflicts()` warning checks tasks that have the exact same start time. The structured daily plan separately detects duration overlaps, including tasks with different start times.
+- Gemini receives a serialized plan only on button click. Its output is displayed as explanatory text and is never applied to tasks or scheduling state. This keeps scheduling deterministic, but generated text can still be inaccurate and should be reviewed.
+- The UI currently focuses on one active pet and does not persist data outside the session. Owner preferences are stored but are not used by the scheduler.
+
+## Testing and reliability
+
+Verified with `python -m pytest -q`: **43 passed**. The suite covers task/owner behavior, sorting, priority ranks, availability and overlap warnings, recurring tasks, API error formatting and key redaction, and the Streamlit explanation interaction.
+
+The Gemini integration and UI tests use mocks. They verify the request shape, API-error handling, and that the explanation function is invoked only on the explicit button click; they do not prove that every live Gemini request will succeed. Separately, a one-off live smoke request during development sent only `Reply with OK only.` to `gemini-3.5-flash-lite` and returned nonempty text. That check did not send a daily plan or test a complete live UI explanation.
+
+## Reproducible execution evidence
+
+`python main.py` builds an owner with Bella and Milo and prints actual sorting, filtering, conflict, and recurring-task results. The captured output included:
 
 ```text
 Sorted tasks by time:
@@ -90,19 +82,6 @@ Sorted tasks by time:
 09:00 - Play fetch (Bella)
 09:00 - Vet appointment (Bella)
 18:00 - Brush fur (Bella)
-
-Incomplete tasks:
-08:00 - Morning walk (Bella)
-18:00 - Brush fur (Bella)
-09:00 - Play fetch (Bella)
-09:00 - Vet appointment (Bella)
-07:30 - Feed cat (Milo)
-
-Bella's tasks:
-08:00 - Morning walk
-18:00 - Brush fur
-09:00 - Play fetch
-09:00 - Vet appointment
 
 Conflict check:
 Warning: Scheduling conflict at 09:00: Bella have tasks scheduled at the same time (Play fetch, Vet appointment).
@@ -113,41 +92,31 @@ Next occurrence added: Morning walk at 08:00 for Bella
 Pet task count: 5
 ```
 
-## 🧪 Testing PawPal+
+The availability and overlap examples above were run with `Scheduler.generate_daily_plan()` using the stated task times and a 09:00–17:00 window. For the overlap case, a 09:00 30-minute walk and 09:15 10-minute breakfast task produced `Tasks 'Morning walk' at 09:00 and 'Breakfast' at 09:15 overlap.` The separate same-start conflict check returned `None`, since those start times differ.
 
-```bash
-# Run the full test suite:
-py -m pytest -q
-```
-
-Current result:
+The latest full test command and result were:
 
 ```text
-30 passed
+$ python -m pytest -q
+...........................................                              [100%]
+43 passed in 1.94s
 ```
 
-The current suite verifies chronological task sorting, priority-ranked daily plans, availability and overlap warnings, task-time preservation, completion-status filtering, pet-based filtering, recurring task completion, and conflict detection.
+That result includes mocked Gemini tests. The one-off live smoke check is not part of pytest and must be repeated with a valid `GEMINI_API_KEY` and network access to confirm current API availability.
 
-Confidence: ★★★★★ (5/5)
+## Brief reflection
 
-## 📐 Smarter Scheduling
+The project helped me separate the scheduler’s decisions from the AI’s wording. The scheduler and its tests are the source of truth for task times and warnings; Gemini is useful as an optional explanation, but the owner still needs to check it. A useful next improvement would be surfacing all structured plan warnings directly in the UI and adding task editing.
 
-| Feature | Method(s) | Notes |
-|---------|-----------|-------|
-| Daily plan | `Scheduler.generate_daily_plan()` | Returns tasks chronologically with priority ranks and separate availability and overlap warnings, without moving tasks. |
-| Task sorting | `Scheduler.sort_tasks()` | Orders tasks chronologically by converting `HH:MM` times to minutes since midnight. |
-| Filtering | `Scheduler.filter_by_status()`, `Scheduler.filter_by_pet()` | Filters tasks by completion state or by pet name using the existing owner/pet/task relationships. |
-| Availability window | `Scheduler.find_tasks_outside_availability()` | Identifies tasks whose start and duration place them outside a supplied `HH:MM` availability window; tasks are returned unchanged. |
-| Conflict handling | `Scheduler.detect_conflicts()` | Detects tasks that share the same start time and returns a warning message with the affected pet names and task titles. |
-| Recurring tasks | `Task.mark_complete()` | Creates the next `Daily` or `Weekly` task when a recurring task is completed and adds it to the owning pet's task list. |
+## Backend behavior reference
 
-## Demo Walkthrough
-
-1. Open the Streamlit app and enter an owner name, such as "Alex".
-2. Enter a pet name and species, such as "Bella" and "Dog", to create the active pet for the session.
-3. Add tasks with a title, duration, priority, and scheduled time. For example, add a morning walk at `08:00`, a feeding task at `07:30`, and an evening grooming task at `18:00`.
-4. Click the schedule button to view the current task list in chronological order. The app uses the backend scheduler to sort tasks by their `HH:MM` time.
-5. Review the incomplete-task table to focus on tasks that still need to be completed, and review any warning message if two tasks share the same time.
-6. Use the backend recurrence logic to mark a recurring task complete; daily or weekly tasks create the next occurrence automatically and attach it to the owning pet.
-
-This walkthrough reflects the implemented Streamlit UI and backend scheduling behaviors. The availability-aware `generate_daily_plan()` method is available to callers that supply a task list and an availability start/end time.
+| Feature | Method | Current behavior |
+|---|---|---|
+| Daily plan | `Scheduler.generate_daily_plan()` | Returns chronological tasks with priority ranks, availability warnings, and interval-overlap warnings; does not move tasks. |
+| Task sorting | `Scheduler.sort_tasks()` | Orders tasks by `HH:MM`. |
+| Task filtering | `Scheduler.filter_by_status()`, `Scheduler.filter_by_pet()` | Filters by completion state or pet name. |
+| Duration limit | `Scheduler.filter_tasks()` | Selects tasks in input order while their combined duration fits the supplied limit. |
+| Availability | `Scheduler.find_tasks_outside_availability()` | Flags tasks not fully inside a supplied time window. |
+| Same-start conflicts | `Scheduler.detect_conflicts()` | Warns when tasks share an exact start time. |
+| Interval overlaps | `Scheduler.detect_overlaps()` | Returns pairs of tasks whose time ranges overlap. |
+| Recurrence | `Task.mark_complete()` | Creates the next daily or weekly occurrence when applicable. |
