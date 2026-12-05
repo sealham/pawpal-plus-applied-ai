@@ -65,7 +65,8 @@ The Streamlit app in `app.py` lets a user:
 - enter a pet name and species
 - add tasks with a title, duration, priority, and scheduled time
 - view the current task list for the active pet
-- generate a schedule view using the backend scheduler methods
+- generate a daily plan for a selected availability window using the backend scheduler
+- request an on-demand Gemini explanation of the generated plan; Gemini does not change task details or scheduling decisions
 
 ### Backend scheduling logic
 

@@ -2,6 +2,7 @@ import datetime
 
 import streamlit as st
 
+from ai_explainer import DailyPlanExplanationError, explain_daily_plan
 from pawpal_system import Owner, Pet, Scheduler, Task
 
 st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
@@ -54,6 +55,7 @@ if owner_name != st.session_state.owner.name:
     st.session_state.owner.name = owner_name
 
 if "pet" not in st.session_state or st.session_state.pet.name != pet_name or st.session_state.pet.species != species:
+    st.session_state.pop("generated_schedule", None)
     st.session_state.pet = Pet(pet_name, species)
     st.session_state.owner.pets = [st.session_state.pet]
 
@@ -81,6 +83,7 @@ if st.button("Add task"):
         frequency="Daily",
     )
     st.session_state.pet.add_task(new_task)
+    st.session_state.pop("generated_schedule", None)
 
 if st.session_state.pet.tasks:
     st.write("Current tasks:")
@@ -104,16 +107,44 @@ else:
 st.divider()
 
 st.subheader("Build Schedule")
-st.caption("This button should call your scheduling logic once you implement it.")
+st.caption("Set your availability window, then generate a schedule without moving tasks.")
 
-if st.button("Generate schedule"):
-    scheduler = Scheduler()
-    all_tasks = st.session_state.owner.get_all_tasks()
-    sorted_tasks = scheduler.sort_tasks(all_tasks)
-    incomplete_tasks = scheduler.filter_by_status(all_tasks, False)
-    conflict_warning = scheduler.detect_conflicts(all_tasks)
+availability_col1, availability_col2 = st.columns(2)
+with availability_col1:
+    available_start = st.time_input(
+        "Available from", value=datetime.time(9, 0), key="available_start"
+    )
+with availability_col2:
+    available_end = st.time_input(
+        "Available until", value=datetime.time(17, 0), key="available_end"
+    )
 
-    if sorted_tasks:
+if st.button("Generate schedule", key="generate_schedule"):
+    st.session_state.pop("generated_schedule", None)
+    if available_end <= available_start:
+        st.error("Your availability end time must be later than the start time.")
+    else:
+        scheduler = Scheduler()
+        all_tasks = st.session_state.owner.get_all_tasks()
+        plan = scheduler.generate_daily_plan(
+            all_tasks,
+            available_start.strftime("%H:%M"),
+            available_end.strftime("%H:%M"),
+        )
+        st.session_state.generated_schedule = {
+            "plan": plan,
+            "incomplete_tasks": scheduler.filter_by_status(all_tasks, False),
+            "conflict_warning": scheduler.detect_conflicts(all_tasks),
+        }
+
+generated_schedule = st.session_state.get("generated_schedule")
+if generated_schedule is not None:
+    plan = generated_schedule["plan"]
+    scheduled_tasks = [entry["task"] for entry in plan["scheduled_tasks"]]
+    incomplete_tasks = generated_schedule["incomplete_tasks"]
+    conflict_warning = generated_schedule["conflict_warning"]
+
+    if scheduled_tasks:
         st.success("Generated schedule:")
         st.table(
             [
@@ -125,7 +156,7 @@ if st.button("Generate schedule"):
                     "duration": task.duration,
                     "completed": task.completed,
                 }
-                for task in sorted_tasks
+                for task in scheduled_tasks
             ]
         )
     else:
@@ -150,3 +181,23 @@ if st.button("Generate schedule"):
         st.warning(conflict_warning)
     else:
         st.success("No scheduling conflicts detected.")
+
+    st.subheader("AI Explanation")
+    st.caption(
+        "Gemini explains this plan without changing tasks, priorities, times, or scheduling decisions."
+    )
+    if st.button("Explain My Daily Plan with AI", key="explain_daily_plan"):
+        try:
+            generated_schedule["explanation"] = explain_daily_plan(plan)
+            generated_schedule.pop("explanation_error", None)
+        except DailyPlanExplanationError as exc:
+            generated_schedule.pop("explanation", None)
+            generated_schedule["explanation_error"] = str(exc)
+
+    if "explanation_error" in generated_schedule:
+        st.error(
+            "We couldn't generate an AI explanation. "
+            f"{generated_schedule['explanation_error']}"
+        )
+    elif "explanation" in generated_schedule:
+        st.info(generated_schedule["explanation"])
