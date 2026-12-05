@@ -7,7 +7,7 @@ from google.genai import errors, types
 from pawpal_system import Task
 
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 
 _SYSTEM_INSTRUCTION = (
     "Explain the supplied daily pet-care plan concisely and in a friendly tone. "
@@ -95,19 +95,35 @@ def _serialize_plan(plan):
     }
 
 
+def _format_api_error(exc, api_key):
+    status = f"HTTP {exc.code}"
+    if isinstance(exc.status, str) and exc.status.strip():
+        status_text = " ".join(exc.status.replace(api_key, "[REDACTED]").split())
+        status = f"{status}, {status_text}"
+
+    message = exc.message
+    if isinstance(message, str) and message.strip():
+        message = " ".join(message.replace(api_key, "[REDACTED]").split())
+    else:
+        message = "no error message provided"
+
+    return f"Gemini API request failed ({status}): {message}"
+
+
 def explain_daily_plan(plan):
     """Ask Gemini for a concise owner-facing explanation of a scheduler plan."""
     plan_data = _serialize_plan(plan)
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise DailyPlanExplanationError(
-            "GEMINI_API_KEY is not set; the daily plan cannot be explained."
+            "GEMINI_API_KEY is not set or is empty; the daily plan cannot be explained."
         )
 
     prompt = (
         "Explain this daily plan for the pet owner:\n"
         f"{json.dumps(plan_data, ensure_ascii=True)}"
     )
+    api_error_message = None
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
@@ -119,9 +135,10 @@ def explain_daily_plan(plan):
             ),
         )
     except errors.APIError as exc:
-        raise DailyPlanExplanationError(
-            "Gemini could not generate a daily-plan explanation."
-        ) from exc
+        api_error_message = _format_api_error(exc, api_key)
+
+    if api_error_message is not None:
+        raise DailyPlanExplanationError(api_error_message)
 
     explanation = getattr(response, "text", None)
     if not isinstance(explanation, str) or not explanation.strip():

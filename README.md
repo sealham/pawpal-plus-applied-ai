@@ -53,7 +53,9 @@ pip install -r requirements.txt
 concise owner-facing explanation without changing scheduler behavior. Set the
 `GEMINI_API_KEY` environment variable before calling it. Missing credentials,
 Gemini API failures, and empty or invalid responses raise
-`DailyPlanExplanationError`.
+`DailyPlanExplanationError`. API failures include the HTTP status code and
+sanitized API error message. The integration uses `gemini-3.5-flash-lite`, the
+documented replacement for the deprecated `gemini-2.5-flash` model.
 
 ### Streamlit UI
 

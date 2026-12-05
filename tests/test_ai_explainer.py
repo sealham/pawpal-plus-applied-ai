@@ -61,12 +61,29 @@ def test_explain_daily_plan_reports_missing_api_key(daily_plan, monkeypatch):
         ai_explainer.explain_daily_plan(daily_plan)
 
 
+@pytest.mark.parametrize("api_key", ["", "   "])
+def test_explain_daily_plan_reports_empty_api_key(daily_plan, monkeypatch, api_key):
+    monkeypatch.setenv("GEMINI_API_KEY", api_key)
+
+    with pytest.raises(ai_explainer.DailyPlanExplanationError, match="empty"):
+        ai_explainer.explain_daily_plan(daily_plan)
+
+
 def test_explain_daily_plan_wraps_gemini_api_errors(daily_plan, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    api_key = "private-test-key"
+    monkeypatch.setenv("GEMINI_API_KEY", api_key)
 
     class FakeModels:
         def generate_content(self, **kwargs):
-            raise errors.APIError(503, {"error": {"message": "service unavailable"}})
+            raise errors.APIError(
+                503,
+                {
+                    "error": {
+                        "status": "UNAVAILABLE",
+                        "message": f"service unavailable for {api_key}",
+                    }
+                },
+            )
 
     class FakeClient:
         def __init__(self, *, api_key):
@@ -75,10 +92,30 @@ def test_explain_daily_plan_wraps_gemini_api_errors(daily_plan, monkeypatch):
     monkeypatch.setattr(ai_explainer.genai, "Client", FakeClient)
 
     with pytest.raises(
-        ai_explainer.DailyPlanExplanationError, match="could not generate"
-    ):
+        ai_explainer.DailyPlanExplanationError,
+        match=r"\(HTTP 503, UNAVAILABLE\): service unavailable for \[REDACTED\]",
+    ) as exc_info:
         ai_explainer.explain_daily_plan(daily_plan)
 
+    assert api_key not in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+
+def test_explain_daily_plan_strips_api_key_whitespace(daily_plan, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "  test-key  ")
+
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            return SimpleNamespace(text="Plan explanation")
+
+    class FakeClient:
+        def __init__(self, *, api_key):
+            assert api_key == "test-key"
+            self.models = FakeModels()
+
+    monkeypatch.setattr(ai_explainer.genai, "Client", FakeClient)
+
+    assert ai_explainer.explain_daily_plan(daily_plan) == "Plan explanation"
 
 @pytest.mark.parametrize("response_text", [None, "", "   ", 42])
 def test_explain_daily_plan_rejects_invalid_gemini_responses(
